@@ -1,0 +1,219 @@
+'use strict';
+const $=id=>document.getElementById(id);
+const paths={
+ grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+ single:'M3 4.5h18v15H3z', list:'M3 5h3v3H3z M10 6.5h11 M3 11h3v3H3z M10 12.5h11 M3 17h3v3H3z M10 18.5h11',
+ full:'M3 9V3h6 M15 3h6v6 M21 15v6h-6 M9 21H3v-6',
+ cast:'M3 8V4h18v16h-6 M3 12a8 8 0 0 1 8 8 M3 16a4 4 0 0 1 4 4 M3 20h.2',
+ play:'M7 4.5v15L20 12Z', x:'M5 5l14 14 M19 5L5 19',
+ mute:'M11 4L5 9H2v6h3l6 5z M16 9l6 6m0-6-6 6',
+ sound:'M11 4L5 9H2v6h3l6 5z M15 8q4 4 0 8 M18 5q7 7 0 14',
+ zoom:'M14 4h6v6m0-6-6 6 M4 14v6h6m-6 0 6-6',shrink:'M20 10h-6V4m0 6 6-6 M4 14h6v6m0-6-6 6',
+ switch:'M3 8h17l-4-4 M21 16H4l4 4',down:'M6 9l6 6 6-6',
+ external:'M14 4h6v6m0-6L10 14 M10 5H4v15h15v-6'
+};
+function icon(k){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[k]+'"/></svg>'}
+document.querySelectorAll('[data-icon]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.icon)));
+const target=Date.parse('2027-01-01T00:00:00+08:00');
+const pad=n=>String(n).padStart(2,'0');
+const timeAt=(t,z)=>{let d=new Date(t+z*3600000);return pad(d.getUTCHours())+':'+pad(d.getUTCMinutes())};
+function eventTime(str){let [h,m]=str.split(':').map(Number);return target+((h>=16?h-24:h)*60+m)*60000}
+function phase(c){if(!c.start)return '';if(Date.now()<eventTime(c.start))return c.start+' AWST';if(Date.now()>eventTime(c.end))return 'Replay';return 'On now'}
+const watch=c=>'https://www.youtube.com/watch?v='+c.id;
+const flag=c=>c.country?'<img class="flag" src="flags/'+c.country.toLowerCase()+'.png" alt="'+c.country+'">':icon('single');
+function updateClock(){
+ const now=Date.now(),t=Math.ceil((target-now)/1000);
+ let clock=t<=-3600||t>86400,mid=t<=0&&!clock;
+ $('title').textContent=clock?'Perth · AWST':mid?'Perth, Australia':'Midnight in Perth';
+ $('greeting').hidden=!mid;document.querySelector('.digits').hidden=mid;
+ let secs=clock?(Math.floor(now/1000)+28800)%86400:Math.max(0,t);
+ $('hh').textContent=pad(Math.floor(secs/3600));$('mm').textContent=pad(Math.floor(secs/60)%60);$('ss').textContent=pad(secs%60);
+ slots.forEach(s=>{const l=s.el.querySelector('.local');if(l)l.textContent=timeAt(now,s.c.offset)+' local'});
+}
+const custom=id=>({id,city:'YouTube',show:'Custom stream',network:'YouTube',offset:8,country:'',photo:''});
+let selected=0, single=false, audible=-1,activeModal=false,previousFocus,notice;
+const slots=[];
+function setSelection(i){selected=i;slots.forEach((s,k)=>s.el.hidden=single&&k!==selected)}
+function save(){
+ const p=slots.map(s=>s.c.id);
+ try{localStorage.setItem('worldtv-27',JSON.stringify({p,selected,single,day:Date.now()<target+15*3600000}))}catch(e){}
+}
+function setView(one,i=selected){
+ single=one;setSelection(i);
+ $('wall').classList.toggle('single',single);
+ $('quad').setAttribute('aria-pressed',String(!single));$('solo').setAttribute('aria-pressed',String(single));
+ slots.forEach((s,k)=>{
+  if(single&&i!==k&&s.started)poster(k);
+  const z=s.el.querySelector('.zoom');z.innerHTML=icon(single?'grid':'zoom');label(z,single?'Back to multiview':'Show only '+s.c.city)
+ });save()
+}
+function label(el,name){el.title=name;el.setAttribute('aria-label',name)}
+function speaker(){
+ slots.forEach((s,i)=>{
+  const on=i===audible,b=s.el.querySelector('.speaker');
+  s.el.classList.toggle('sound',on);b.classList.toggle('on',on);
+  b.innerHTML=icon(on?'sound':'mute');label(b,on?'Mute '+s.c.city:'Listen to '+s.c.city);b.setAttribute('aria-pressed',String(on))
+ })
+}
+function sound(i){
+ audible=i;
+ slots.forEach((s,k)=>{if(s.player&&s.ready&&k!==i)s.player.mute()});
+ if(i>=0&&slots[i].ready){const p=slots[i].player;p.unMute();if(!p.getVolume())p.setVolume(60)}
+ speaker()
+}
+function poster(i){
+ const s=slots[i],c=s.c;
+ s.epoch++;s.started=false;s.ready=false;clearTimeout(s.timeout);
+ const p=s.player;s.player=null;if(p)try{p.destroy()}catch(e){}
+ if(audible===i)sound(-1);
+ const image=c.photo?'images/'+c.photo+'.jpg':'https://i.ytimg.com/vi/'+c.id+'/hqdefault.jpg';
+ s.stage.innerHTML='<button class="poster"><span class="scenery"></span><span class="city">'+flag(c)+c.city+'</span><span class="local">'+timeAt(Date.now(),c.offset)+' local</span><span class="play">'+icon('play')+'</span></button>';
+ const b=s.stage.firstChild;
+ b.querySelector('.scenery').style.backgroundImage='url("'+image+'")';b.onclick=()=>play(i,true);
+ label(b,'Play '+c.network+' · '+c.show);
+ const a=s.el.querySelector('a');a.href=watch(c);label(a,'Open '+c.network+' on YouTube');
+ const ch=s.el.querySelector('.channel');
+ ch.innerHTML='<span>'+c.network+'</span>'+icon('down');label(ch,c.show+' · Change channel');
+ label(s.el.querySelector('.swap'),'Change '+c.city+' channel');
+ label(s.el.querySelector('.zoom'),single?'Back to multiview':'Show only '+c.city);
+}
+function add(c,i){
+ const el=document.createElement('article');el.className='tile';
+ el.innerHTML='<div class="stage"></div><div class="bar"><button class="channel"></button><button class="action speaker"></button><button class="action swap">'+icon('switch')+'</button><a class="link" target="_blank" rel="noopener">'+icon('external')+'</a><button class="action zoom">'+icon('zoom')+'</button></div>';
+ $('wall').appendChild(el);
+ slots.push({el,stage:el.firstChild,c,epoch:0});
+ el.querySelector('.speaker').onclick=()=>{
+  const s=slots[i];setSelection(i);
+  if(!s.started)return play(i,true);
+  sound(audible===i?-1:i);
+  if(audible===i&&s.ready&&s.player.getPlayerState()!==1)s.player.playVideo()
+ };
+ el.querySelector('.zoom').onclick=()=>setView(!single,i);
+ el.querySelector('.channel').onclick=el.querySelector('.swap').onclick=()=>channels(i);
+ poster(i)
+}
+function failed(i,epoch){
+ const s=slots[i];if(s.epoch!==epoch)return;
+ poster(i);
+ s.stage.innerHTML='<div class="error"><b>'+s.c.city+' · '+s.c.network+'</b><span>Can’t load this broadcast here.</span><a target="_blank" rel="noopener" href="'+watch(s.c)+'">Open on YouTube ↗</a><button>Try again</button></div>';
+ s.stage.querySelector('button').onclick=()=>play(i,true)
+}
+function play(i,listen){
+ const s=slots[i],c=s.c;setSelection(i);
+ if(s.started)return;
+ s.started=true;const epoch=++s.epoch;
+ s.stage.innerHTML='<div class="player" style="display:grid;place-items:center">Loading '+c.network+'…</div>';
+ s.el.querySelector('.channel').innerHTML=flag(c)+'<span>'+c.city+' · '+c.network+'</span>'+icon('down');
+ if(listen)sound(i);
+ s.timeout=setTimeout(()=>{if(!s.ready)failed(i,epoch)},16000);
+ function init(){
+  if(s.epoch!==epoch)return;
+  if(!window.YT||!YT.Player){setTimeout(init,120);return}
+  s.player=new YT.Player(s.stage.firstChild,{width:'100%',height:'100%',videoId:c.id,playerVars:{playsinline:1,controls:1,rel:0,origin:location.origin},events:{
+   onReady(e){if(s.epoch!==epoch)return;clearTimeout(s.timeout);s.ready=true;
+    e.target.getIframe().title=c.city+' · '+c.network;
+    if(i===audible)e.target.unMute();else e.target.mute();
+    e.target.playVideo()
+   },
+   onStateChange(e){
+    if(s.epoch!==epoch)return;
+    if(e.data===1&&!e.target.isMuted()&&audible!==i)sound(i);
+    if(e.data===0&&audible===i)sound(-1)
+   },
+   onError(e){if([2,5,100,101,150,153].includes(e.data))failed(i,epoch)}
+  }})
+ }init()
+}
+// Keep the site controls in sync when the built-in player volume is used.
+setInterval(()=>{
+ if(document.hidden)return;
+ for(let i=0;i<slots.length;i++){
+  const s=slots[i];
+  if(!s.ready||!s.player||s.player.getPlayerState()!==1)continue;
+  if(!s.player.isMuted()&&audible!==i){sound(i);break}
+  if(s.player.isMuted()&&audible===i){audible=-1;speaker()}
+ }
+},700);
+function dialog(title,markup){
+ if(!activeModal)previousFocus=document.activeElement;
+ activeModal=true;$('panelTitle').textContent=title;$('content').innerHTML=markup;$('shade').hidden=false;
+ $('content').scrollTop=0;document.querySelector('main').inert=true;document.querySelector('header').inert=true;$('close').focus()
+}
+function closePanel(){
+ $('shade').hidden=true;activeModal=false;
+ document.querySelector('main').inert=false;document.querySelector('header').inert=false;
+ if(previousFocus&&previousFocus.isConnected)previousFocus.focus({preventScroll:true})
+}
+function parseId(str){
+ str=str.trim();if(/^[\w-]{11}$/.test(str))return str;
+ try{let u=new URL(str);const host=u.hostname.replace(/^(www|m|music)\./,'');
+ let id=host==='youtu.be'?u.pathname.slice(1):host==='youtube.com'?(u.pathname==='/watch'?u.searchParams.get('v'):u.pathname.match(/^\/(live|embed|shorts)\/([\w-]{11})/)?.[2]):'';
+ return id&&/^[\w-]{11}$/.test(id)?id:null}catch(e){return null}
+}
+function channels(index){
+ let dest=index,filter='All';
+ dialog('Channels','<div class="row"><strong>Choose a screen</strong><span class="muted">Perth time</span></div><div class="target">'+slots.map((s,k)=>'<button title="'+s.c.city+'">'+(k+1)+'</button>').join('')+'</div><p id="replacing"></p><input aria-label="Search or paste a YouTube link" placeholder="Search or paste a YouTube link" id="search" type="search" autocomplete="off"><div class="filters">'+['All','New Year','Live TV'].map(f=>'<button>'+f+'</button>').join('')+'</div><div id="results"></div>');
+ function choose(c){
+  closePanel();const s=slots[dest];s.c=c;poster(dest);setView(single,dest);speaker();save();
+  s.stage.firstChild.focus({preventScroll:true});s.el.scrollIntoView({block:'nearest'});
+  if(!phase(c).includes('AWST'))play(dest,true)
+ }
+ function refresh(){
+  $('replacing').textContent='Screen '+(dest+1)+' · '+slots[dest].c.city+' / '+slots[dest].c.network;
+  document.querySelectorAll('.target button').forEach((b,i)=>{b.setAttribute('aria-pressed',String(i===dest));b.onclick=()=>{dest=i;refresh()}});
+  document.querySelectorAll('.filters button').forEach(b=>{b.setAttribute('aria-pressed',String(filter===b.textContent));b.onclick=()=>{filter=b.textContent;refresh()}});
+  let input=$('search').value.trim(),id=parseId(input),q=input.toLowerCase();
+  let matches=id?[shows.find(c=>c.id===id)||custom(id)]:shows.filter(c=>(filter==='All'||(filter==='New Year'?c.start:!c.start))&&[c.city,c.network,c.show,c.country].join(' ').toLowerCase().includes(q));
+  let list=$('results');list.innerHTML='';
+  for(const c of matches){
+   let b=document.createElement('button');b.className='choice';
+   b.innerHTML=flag(c)+'<span><b>'+c.city+' · '+c.network+'</b><small>'+c.show+'</small></span><em>'+phase(c)+'</em>';b.onclick=()=>choose(c);list.appendChild(b)
+  }
+  if(!matches.length)list.innerHTML='<p>No matches. Try a city, a broadcaster or a YouTube video URL.</p>'
+ }
+ $('search').oninput=refresh;$('search').onkeydown=e=>{if(e.key==='Enter'&&$('results').querySelector('button'))$('results').querySelector('button').click()};refresh()
+}
+function guide(){
+ dialog('Tonight’s guide',`<p>31 December 2026 · All times in Perth (AWST). Videos may lag behind the clock. Check your device’s automatic time setting.</p>
+ <h3>7 pm · Auckland</h3><p>Start with the first fireworks from New Zealand. Sky News and ABC News in the US also begin their world coverage.</p>
+ <h3>9 pm · Sydney</h3><p>Join ABC iview for the Harbour Bridge fireworks. The dedicated fireworks feed is scheduled from 8:55 pm.</p>
+ <h3>10 pm · Singapore</h3><p><a target="_blank" rel="noopener" href="https://www.mediacorp.sg/letscelebrate">Let’s Celebrate 2027</a> at Sentosa is a separate show from CNA’s regular news. Find the event on <a target="_blank" rel="noopener" href="https://www.youtube.com/@MediacorpEntertainment/streams">Mediacorp Entertainment ↗</a>. Paste its YouTube link into Channels to put it on a screen.</p>
+ <h3>Midnight · Perth, Taipei & Singapore</h3><p>Tune in to TTV’s Taipei 101 fireworks from 11:50 pm. Use the Perth timer for your countdown.</p>
+ <h3>1 am · Bangkok</h3><p>Catch ICONSIAM on the Chao Phraya River. London follows at 8 am and New York at 1 pm.</p>
+ <button id="browse" class="primary">Browse channels</button><p>Programming and regional availability can change. For a blocked player, use the arrow next to its speaker to open YouTube.</p>`);
+ $('browse').onclick=()=>channels(selected)
+}
+$('cast').onclick=()=>dialog('Watch on TV',`<h3>Smart TV browser</h3><p>Open <a href="./">zacism1.github.io/WorldTV</a> in the TV browser. Choose Single if the TV struggles with several videos.</p>
+<h3>iPhone or iPad</h3><p>On the same Wi-Fi as your AirPlay TV, open Control Centre → Screen Mirroring and choose the TV. Rotate your phone sideways.</p>
+<h3>Android</h3><p>Open Google Home, select your compatible TV and choose Cast my screen. Return to WorldTV.</p>
+<h3>Multiview</h3><p>Mirror the whole screen to show the layout. A player’s own Cast button sends just that channel. Some devices limit playback to one video or block mirroring.</p><p>Tap each screen to start it. Use its speaker to switch sound. If playback pauses, press play in the video.</p>`);
+$('channels').onclick=()=>channels(selected);$('guide').onclick=guide;
+$('quad').onclick=()=>setView(false);$('solo').onclick=()=>setView(true,audible>=0?audible:selected);
+$('full').onclick=async()=>{
+ try{if(document.fullscreenElement||document.webkitFullscreenElement)await (document.exitFullscreen||document.webkitExitFullscreen).call(document);
+ else await (document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen).call(document.documentElement)}
+ catch(e){dialog('Fullscreen','<p>This browser doesn’t offer page fullscreen. Rotate your phone, or use the fullscreen button inside a playing video.</p>')}
+};
+function updateFull(){const active=!!(document.fullscreenElement||document.webkitFullscreenElement);$('full').innerHTML=icon(active?'shrink':'full');label($('full'),active?'Exit fullscreen':'Fullscreen')}
+document.addEventListener('fullscreenchange',updateFull);document.addEventListener('webkitfullscreenchange',updateFull);
+$('shade').onclick=e=>{if(e.target===$('shade'))closePanel()};$('close').onclick=closePanel;
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'){if(activeModal)closePanel();else if(single)setView(false);return}
+ if(activeModal&&e.key==='Tab'){
+ const all=Array.from($('panel').querySelectorAll('button,input,a'));
+ if(e.shiftKey&&document.activeElement===all[0]){e.preventDefault();all[all.length-1].focus()}
+ if(!e.shiftKey&&document.activeElement===all[all.length-1]){e.preventDefault();all[0].focus()}return}
+ if(activeModal||e.metaKey||e.altKey||e.ctrlKey)return;
+ if('1234'.includes(e.key)&&e.key.length===1){let i=Number(e.key)-1;if(single)setView(true,i);slots[i].el.querySelector('.speaker').click()}
+});
+const eventDay=Date.now()<target+15*3600000;
+let prefs;try{prefs=JSON.parse(localStorage.getItem('worldtv-27'))}catch(e){}
+const initial=eventDay?[0,1,2,3]:[16,1,18,19];
+initial.forEach((k,i)=>{
+ const id=prefs&&prefs.day===eventDay&&prefs.p&&prefs.p[i];
+ add(id&&/^[\w-]{11}$/.test(id)?shows.find(c=>c.id===id)||custom(id):shows[k],i)
+});
+speaker();setView(!!prefs?.single,Number.isInteger(prefs?.selected)&&prefs.selected>=0&&prefs.selected<4?prefs.selected:0);
+updateClock();setInterval(updateClock,500);
+if(!eventDay){document.title='WorldTV · Live multiview';$('guide').hidden=true}
+const yt=document.createElement('script');yt.src='https://www.youtube.com/iframe_api';document.head.appendChild(yt);
