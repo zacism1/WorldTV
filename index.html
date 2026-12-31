@@ -9,7 +9,7 @@
 <meta name="description" content="Follow New Year’s Eve around the world, with four screens and a countdown to midnight in Perth.">
 <link rel="icon" href="globe.svg">
 <link rel="preload" href="space.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <header><div class="nav">
@@ -25,8 +25,9 @@
   </div>
 </div></header>
 <main>
- <section id="banner" aria-label="Perth countdown">
+ <section id="banner" aria-label="New Year countdowns">
   <canvas id="sparks" aria-hidden="true"></canvas>
+  <div class="clocks">
   <div class="timer">
     <h1 id="title">Midnight in Perth</h1>
     <div class="digits" role="timer" aria-live="off">
@@ -35,6 +36,11 @@
       <div><b id="ss">00</b><small>Seconds</small></div>
     </div>
     <strong id="greeting" hidden>Happy 2027!</strong>
+  </div>
+  <button id="sydney" hidden aria-label="Sydney countdown and broadcasts" title="Choose a Sydney broadcast">
+   <span>Midnight in Sydney <span aria-hidden="true">›</span></span>
+   <b id="sydneyTime"></b><small>9:00 pm Perth time</small>
+  </button>
   </div>
  </section>
  <section id="wall" aria-label="TV screens"></section>
@@ -47,7 +53,7 @@
  </section>
 </div>
 <div id="status" role="status"></div>
-<script src="channels.js?v=2"></script>
-<script src="app.js?v=2"></script>
-<script src="sky.js"></script>
+<script src="channels.js?v=3"></script>
+<script src="app.js?v=3"></script>
+<script src="sky.js?v=3"></script>
 </body></html>

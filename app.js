@@ -15,6 +15,8 @@ const paths={
 function icon(k){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[k]+'"/></svg>'}
 document.querySelectorAll('[data-icon]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.icon)));
 const target=Date.parse('2027-01-01T00:00:00+08:00');
+const sydneyMidnight=Date.parse('2027-01-01T00:00:00+11:00');
+const sydneyLink=new URLSearchParams(location.search).get('city')==='sydney';
 const pad=n=>String(n).padStart(2,'0');
 const timeAt=(t,z)=>{let d=new Date(t+z*3600000);return pad(d.getUTCHours())+':'+pad(d.getUTCMinutes())};
 function eventTime(str){let [h,m]=str.split(':').map(Number);return target+((h>=16?h-24:h)*60+m)*60000}
@@ -27,6 +29,14 @@ function showLabel(c){
 }
 function updateClock(){
  const now=Date.now(),t=Math.ceil((target-now)/1000);
+ const syd=Math.ceil((sydneyMidnight-now)/1000);
+ const showSydney=syd<=86400&&syd>-1500;
+ if($('sydney').hidden===showSydney){
+  $('sydney').hidden=!showSydney;
+  $('banner').classList.toggle('dual',showSydney);
+  window.dispatchEvent(new Event('resize'))
+ }
+ if(showSydney)$('sydneyTime').textContent=syd<=0?'Happy 2027!':[Math.floor(syd/3600),Math.floor(syd/60)%60,syd%60].map(pad).join(':');
  let clock=t<=-3600||t>86400,mid=t<=0&&!clock;
  $('title').textContent=clock?'Perth · AWST':mid?'Perth, Australia':'Midnight in Perth';
  $('greeting').hidden=!mid;document.querySelector('.digits').hidden=mid;
@@ -44,6 +54,7 @@ let selected=0, single=false, audible=-1,activeModal=false,previousFocus;
 const slots=[];
 function setSelection(i){selected=i;slots.forEach((s,k)=>s.el.hidden=single&&k!==selected)}
 function save(){
+ if(sydneyLink)return;
  const p=slots.map(s=>s.c.id);
  try{localStorage.setItem('worldtv-27',JSON.stringify({p,selected,single,day:Date.now()<target+15*3600000}))}catch(e){}
 }
@@ -159,7 +170,12 @@ function parseId(str){
  let id=host==='youtu.be'?u.pathname.slice(1):host==='youtube.com'?(u.pathname==='/watch'?u.searchParams.get('v'):u.pathname.match(/^\/(live|embed|shorts)\/([\w-]{11})/)?.[2]):'';
  return id&&/^[\w-]{11}$/.test(id)?id:null}catch(e){return null}
 }
-function channels(index){
+function sydneyOptions(){
+ const source=slots.findIndex(s=>s.c.city==='Sydney');
+ channels(source>=0&&!single?source:selected,'Sydney')
+}
+$('sydney').onclick=sydneyOptions;
+function channels(index,query=''){
  let dest=index,filter='All';
  dialog('Channels','<div class="row"><strong>Choose a screen</strong><span class="muted">Perth time</span></div><div class="target">'+slots.map((s,k)=>'<button title="'+s.c.city+'">'+(k+1)+'</button>').join('')+'</div><p id="replacing"></p><input aria-label="Search or paste a YouTube link" placeholder="Search or paste a YouTube link" id="search" type="search" autocomplete="off"><div class="filters">'+['All','New Year','Live TV'].map(f=>'<button>'+f+'</button>').join('')+'</div><div id="results"></div>');
  function choose(c){
@@ -190,16 +206,18 @@ function channels(index){
   }
   if(!list.childElementCount)list.innerHTML='<p>No matches. Try a city, a broadcaster or a YouTube video URL.</p>'
  }
+ $('search').value=query;
  $('search').oninput=refresh;$('search').onkeydown=e=>{if(e.key==='Enter'&&$('results').querySelector('button, a'))$('results').querySelector('button, a').click()};refresh()
 }
 function guide(){
  dialog('Tonight’s guide',`<p>31 December 2026 · All times in Perth (AWST). Videos may lag behind the clock. Check your device’s automatic time setting.</p>
  <h3>7 pm · Auckland</h3><p>Start with the first fireworks from New Zealand. Sky News and ABC News in the US also begin their world coverage.</p>
- <h3>9 pm · Sydney</h3><p>Join ABC iview for the Harbour Bridge fireworks. The dedicated fireworks feed is scheduled from 8:55 pm.</p>
+ <h3>9 pm · Sydney</h3><p>Join ABC iview for the Harbour Bridge fireworks. The dedicated fireworks feed is scheduled from 8:55 pm.</p><button id="pickSydney" class="primary">Choose Sydney broadcast</button>
  <h3>10 pm · Singapore</h3><p><a target="_blank" rel="noopener" href="https://www.mediacorp.sg/letscelebrate">Let’s Celebrate 2027</a> at Sentosa is a separate show from CNA’s regular news. Find the event on <a target="_blank" rel="noopener" href="https://www.youtube.com/@MediacorpEntertainment/streams">Mediacorp Entertainment ↗</a>. Paste its YouTube link into Channels to put it on a screen.</p>
  <h3>Midnight · Perth, Taipei & Singapore</h3><p>Watch TVBS on screen 3 or open <a target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=eU_FmspT3F4">TTV’s Taipei 101 fireworks ↗</a> from 11:50 pm. Use the Perth timer for your countdown.</p>
  <h3>1 am · Bangkok</h3><p>Catch ICONSIAM on the Chao Phraya River. Dubai follows at 4 am, London at 8 am and New York at 1 pm.</p>
  <button id="browse" class="primary">Browse channels</button><p>Programming and regional availability can change. For a blocked player, use the arrow next to its speaker to open YouTube.</p>`);
+ $('pickSydney').onclick=sydneyOptions;
  $('browse').onclick=()=>channels(selected)
 }
 $('cast').onclick=()=>dialog('Watch on TV',`<h3>Smart TV browser</h3><p>Open <a href="./">zacism1.github.io/WorldTV</a> in the TV browser. Choose Single if the TV struggles with several videos.</p>
@@ -246,10 +264,15 @@ const eventDay=Date.now()<target+15*3600000;
 let prefs;try{prefs=JSON.parse(localStorage.getItem('worldtv-27'))}catch(e){}
 const initial=eventDay?[0,1,2,3]:[16,1,18,19];
 initial.forEach((k,i)=>{
+ if(i===0&&sydneyLink){
+  const feed=shows.find(c=>c.id==='AqN4OWOlQkA');
+  add(phase(feed)==='On now'?feed:shows[0],0);return
+ }
  const id=prefs&&prefs.day===eventDay&&prefs.p&&prefs.p[i];
  add(id&&/^[\w-]{11}$/.test(id)?shows.find(c=>c.id===id)||custom(id):shows[k],i)
 });
-speaker();setView(!!(prefs&&prefs.single),prefs&&Number.isInteger(prefs.selected)&&prefs.selected>=0&&prefs.selected<4?prefs.selected:0);
+speaker();setView(sydneyLink||!!(prefs&&prefs.single),!sydneyLink&&prefs&&Number.isInteger(prefs.selected)&&prefs.selected>=0&&prefs.selected<4?prefs.selected:0);
 updateClock();setInterval(updateClock,500);
+if(sydneyLink)document.title='Sydney Harbour · WorldTV';
 if(!eventDay){document.title='WorldTV · Live multiview';$('guide').hidden=true}
 const yt=document.createElement('script');yt.src='https://www.youtube.com/iframe_api';document.head.appendChild(yt);

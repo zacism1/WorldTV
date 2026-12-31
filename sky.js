@@ -29,7 +29,8 @@ function draw(){
   let r=rand()*.95;c.fillRect(x,y,r,r);if(i%33===0){c.fillRect(x-2,y,5,.8);c.fillRect(x,y-2,.8,5)}
  }
  c.globalAlpha=1;
- const pos=Math.max(w*.205,w*.5-370),size=Math.min(h*.78,w*.135);
+ const dual=canvas.parentElement.classList.contains('dual');
+ const pos=dual?Math.max(w*.104,w*.5-480):Math.max(w*.205,w*.5-370),size=Math.min(h*.78,w*.135);
  burst(pos,h*.68,size,'#9d76ff',108);
  burst(pos-size*.98,h*.33,size*.42,'#ff9bd7',52);
  burst(w-pos,h*.69,size*.95,'#ba84ff',106);
