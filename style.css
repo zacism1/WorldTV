@@ -130,3 +130,7 @@ input{border:1px solid #454560;border-radius:9px;background:#0a0b14;padding:13px
 }
 @media(max-height:740px){#sydney b{font-size:min(7vw,38px)}}
 @media(max-height:535px) and (orientation:landscape){.dual .digits{font-size:35px;margin:0}#sydney b{font-size:28px}#sydney small{display:none}}
+.scenery{background-image:radial-gradient(ellipse at 15% 90%,#09536e,transparent 67%),radial-gradient(ellipse at 90% 15%,#543780,transparent 65%),linear-gradient(140deg,#241e46,#080c21)}
+.stage video{object-fit:contain;background:black}
+#content .choice.special{display:flex;align-items:center;text-decoration:none;border-radius:9px}
+#content .source{display:block;margin-top:20px;font-size:14px}
