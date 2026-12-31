@@ -21,6 +21,10 @@ function eventTime(str){let [h,m]=str.split(':').map(Number);return target+((h>=
 function phase(c){if(!c.start)return '';if(Date.now()<eventTime(c.start))return c.start+' AWST';if(Date.now()>eventTime(c.end))return 'Replay';return 'On now'}
 const watch=c=>'https://www.youtube.com/watch?v='+c.id;
 const flag=c=>c.country?'<img class="flag" src="flags/'+c.country.toLowerCase()+'.png" alt="'+c.country+'">':icon('single');
+function showLabel(c){
+ const timing=phase(c);
+ return timing?c.network+' · '+timing:c.network
+}
 function updateClock(){
  const now=Date.now(),t=Math.ceil((target-now)/1000);
  let clock=t<=-3600||t>86400,mid=t<=0&&!clock;
@@ -28,10 +32,15 @@ function updateClock(){
  $('greeting').hidden=!mid;document.querySelector('.digits').hidden=mid;
  let secs=clock?(Math.floor(now/1000)+28800)%86400:Math.max(0,t);
  $('hh').textContent=pad(Math.floor(secs/3600));$('mm').textContent=pad(Math.floor(secs/60)%60);$('ss').textContent=pad(secs%60);
- slots.forEach(s=>{const l=s.el.querySelector('.local');if(l)l.textContent=timeAt(now,s.c.offset)+' local'});
+ slots.forEach(s=>{const l=s.el.querySelector('.local');if(l)l.textContent=s.c.country?timeAt(now,s.c.offset)+' local':'Custom';
+ if(!s.started&&s.c.start){
+  const name=s.el.querySelector('.channel span'),when=phase(s.c);
+  const value=when==='On now'?s.c.network:showLabel(s.c);
+  if(name&&name.textContent!==value)name.textContent=value
+ }});
 }
 const custom=id=>({id,city:'YouTube',show:'Custom stream',network:'YouTube',offset:8,country:'',photo:''});
-let selected=0, single=false, audible=-1,activeModal=false,previousFocus,notice;
+let selected=0, single=false, audible=-1,activeModal=false,previousFocus;
 const slots=[];
 function setSelection(i){selected=i;slots.forEach((s,k)=>s.el.hidden=single&&k!==selected)}
 function save(){
@@ -155,7 +164,7 @@ function channels(index){
  dialog('Channels','<div class="row"><strong>Choose a screen</strong><span class="muted">Perth time</span></div><div class="target">'+slots.map((s,k)=>'<button title="'+s.c.city+'">'+(k+1)+'</button>').join('')+'</div><p id="replacing"></p><input aria-label="Search or paste a YouTube link" placeholder="Search or paste a YouTube link" id="search" type="search" autocomplete="off"><div class="filters">'+['All','New Year','Live TV'].map(f=>'<button>'+f+'</button>').join('')+'</div><div id="results"></div>');
  function choose(c){
   closePanel();const s=slots[dest];s.c=c;poster(dest);setView(single,dest);speaker();save();
-  s.stage.firstChild.focus({preventScroll:true});s.el.scrollIntoView({block:'nearest'});
+  s.stage.firstChild.focus({preventScroll:true});s.el.scrollIntoView({block:'nearest'});updateClock();
   if(!phase(c).includes('AWST'))play(dest,true)
  }
  function refresh(){
@@ -165,21 +174,31 @@ function channels(index){
   let input=$('search').value.trim(),id=parseId(input),q=input.toLowerCase();
   let matches=id?[shows.find(c=>c.id===id)||custom(id)]:shows.filter(c=>(filter==='All'||(filter==='New Year'?c.start:!c.start))&&[c.city,c.network,c.show,c.country].join(' ').toLowerCase().includes(q));
   let list=$('results');list.innerHTML='';
+  if(eventDay&&!id&&filter!=='Live TV'&&(!q||'singapore mediacorp sentosa'.includes(q))){
+   const link=document.createElement('a');link.className='choice special';link.target='_blank';link.rel='noopener';link.href='https://www.youtube.com/@MediacorpEntertainment/streams';
+   link.innerHTML=flag(shows[1])+'<span><b>Singapore · Mediacorp</b><small>Sentosa show · Open live listings</small></span><em>22:00 ↗</em>';
+   list.appendChild(link)
+  }
   for(const c of matches){
+   if(c.id==='eU_FmspT3F4'){
+    const link=document.createElement('a');link.className='choice special';link.href=watch(c);link.target='_blank';link.rel='noopener';
+    link.innerHTML=flag(c)+'<span><b>Taipei 101 · TTV News</b><small>Fireworks · Watch on YouTube</small></span><em>23:50 ↗</em>';
+    list.appendChild(link);continue
+   }
    let b=document.createElement('button');b.className='choice';
    b.innerHTML=flag(c)+'<span><b>'+c.city+' · '+c.network+'</b><small>'+c.show+'</small></span><em>'+phase(c)+'</em>';b.onclick=()=>choose(c);list.appendChild(b)
   }
-  if(!matches.length)list.innerHTML='<p>No matches. Try a city, a broadcaster or a YouTube video URL.</p>'
+  if(!list.childElementCount)list.innerHTML='<p>No matches. Try a city, a broadcaster or a YouTube video URL.</p>'
  }
- $('search').oninput=refresh;$('search').onkeydown=e=>{if(e.key==='Enter'&&$('results').querySelector('button'))$('results').querySelector('button').click()};refresh()
+ $('search').oninput=refresh;$('search').onkeydown=e=>{if(e.key==='Enter'&&$('results').querySelector('button, a'))$('results').querySelector('button, a').click()};refresh()
 }
 function guide(){
  dialog('Tonight’s guide',`<p>31 December 2026 · All times in Perth (AWST). Videos may lag behind the clock. Check your device’s automatic time setting.</p>
  <h3>7 pm · Auckland</h3><p>Start with the first fireworks from New Zealand. Sky News and ABC News in the US also begin their world coverage.</p>
  <h3>9 pm · Sydney</h3><p>Join ABC iview for the Harbour Bridge fireworks. The dedicated fireworks feed is scheduled from 8:55 pm.</p>
  <h3>10 pm · Singapore</h3><p><a target="_blank" rel="noopener" href="https://www.mediacorp.sg/letscelebrate">Let’s Celebrate 2027</a> at Sentosa is a separate show from CNA’s regular news. Find the event on <a target="_blank" rel="noopener" href="https://www.youtube.com/@MediacorpEntertainment/streams">Mediacorp Entertainment ↗</a>. Paste its YouTube link into Channels to put it on a screen.</p>
- <h3>Midnight · Perth, Taipei & Singapore</h3><p>Tune in to TTV’s Taipei 101 fireworks from 11:50 pm. Use the Perth timer for your countdown.</p>
- <h3>1 am · Bangkok</h3><p>Catch ICONSIAM on the Chao Phraya River. London follows at 8 am and New York at 1 pm.</p>
+ <h3>Midnight · Perth, Taipei & Singapore</h3><p>Watch TVBS on screen 3 or open <a target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=eU_FmspT3F4">TTV’s Taipei 101 fireworks ↗</a> from 11:50 pm. Use the Perth timer for your countdown.</p>
+ <h3>1 am · Bangkok</h3><p>Catch ICONSIAM on the Chao Phraya River. Dubai follows at 4 am, London at 8 am and New York at 1 pm.</p>
  <button id="browse" class="primary">Browse channels</button><p>Programming and regional availability can change. For a blocked player, use the arrow next to its speaker to open YouTube.</p>`);
  $('browse').onclick=()=>channels(selected)
 }
@@ -203,6 +222,23 @@ document.addEventListener('keydown',e=>{
  const all=Array.from($('panel').querySelectorAll('button,input,a'));
  if(e.shiftKey&&document.activeElement===all[0]){e.preventDefault();all[all.length-1].focus()}
  if(!e.shiftKey&&document.activeElement===all[all.length-1]){e.preventDefault();all[0].focus()}return}
+ if(e.key.startsWith('Arrow')&&!e.altKey&&!e.metaKey&&!e.ctrlKey){
+  const a=document.activeElement,vertical=/Up|Down/.test(e.key),dir=/Up|Left/.test(e.key)?-1:1;
+  if(a.tagName==='INPUT'&&!vertical)return;
+  const buttons=Array.from((activeModal?$('panel'):document).querySelectorAll('button,input,a')).filter(b=>b.offsetWidth&&b.offsetHeight);
+  if(!buttons.includes(a)){e.preventDefault();if(buttons[0])buttons[0].focus();return}
+  const box=a.getBoundingClientRect(),x=box.x+box.width/2,y=box.y+box.height/2;
+  let next,score=Infinity;
+  for(const b of buttons){
+   const rect=b.getBoundingClientRect(),dx=rect.x+rect.width/2-x,dy=rect.y+rect.height/2-y;
+   const forward=dir*(vertical?dy:dx),cross=Math.abs(vertical?dx:dy);
+   if(forward<4||(!vertical&&cross>Math.max(55,forward*.6)))continue;
+   const cost=forward+cross*1.4;
+   if(cost<score){score=cost;next=b}
+  }
+  if(next){e.preventDefault();next.focus();next.scrollIntoView({block:'nearest'})}
+  return
+ }
  if(activeModal||e.metaKey||e.altKey||e.ctrlKey)return;
  if('1234'.includes(e.key)&&e.key.length===1){let i=Number(e.key)-1;if(single)setView(true,i);slots[i].el.querySelector('.speaker').click()}
 });
@@ -213,7 +249,7 @@ initial.forEach((k,i)=>{
  const id=prefs&&prefs.day===eventDay&&prefs.p&&prefs.p[i];
  add(id&&/^[\w-]{11}$/.test(id)?shows.find(c=>c.id===id)||custom(id):shows[k],i)
 });
-speaker();setView(!!prefs?.single,Number.isInteger(prefs?.selected)&&prefs.selected>=0&&prefs.selected<4?prefs.selected:0);
+speaker();setView(!!(prefs&&prefs.single),prefs&&Number.isInteger(prefs.selected)&&prefs.selected>=0&&prefs.selected<4?prefs.selected:0);
 updateClock();setInterval(updateClock,500);
 if(!eventDay){document.title='WorldTV · Live multiview';$('guide').hidden=true}
 const yt=document.createElement('script');yt.src='https://www.youtube.com/iframe_api';document.head.appendChild(yt);
